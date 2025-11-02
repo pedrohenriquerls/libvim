@@ -1205,7 +1205,7 @@ XDIFF_INCL = \
 ### prototype headers are ignored due to -DPROTO, system
 ### headers #include <...> are ignored if we use the -MM option, as
 ### e.g. provided by gcc-cpp.
-### Include FEAT_GUI to get dependency on 
+### Include FEAT_GUI to get dependency on
 ### Need to change "-I /<path>" to "-isystem /<path>" for GCC 3.x.
 CPP_DEPEND = $(CC) -I$(srcdir) -M$(CPP_MM) \
 		`echo "$(DEPEND_CFLAGS)" $(DEPEND_CFLAGS_FILTER)`
@@ -1750,9 +1750,56 @@ $(VIMTARGET): auto/config.mk objects $(OBJ) version.c version.h
 		MAKE="$(MAKE)" LINK_AS_NEEDED=$(LINK_AS_NEEDED) \
 		sh $(srcdir)/link.sh
 
+UNAME_S := $(shell uname -s 2>/dev/null || echo "Unknown")
+HAS_LIPO := $(shell command -v lipo 2>/dev/null)
+
+ARCH_CFLAGS_X86_64 = -target x86_64-apple-macos11.0
+ARCH_CFLAGS_ARM64 = -target arm64-apple-macos12.0
+
+CCC_X86_64_NF = $(CC) -c -I$(srcdir) $(ARCH_CFLAGS_X86_64)
+CCC_ARM64_NF = $(CC) -c -I$(srcdir) $(ARCH_CFLAGS_ARM64)
+
+.INTERMEDIATE: libvim_x86.a libvim_arm64.a
+
+force_rebuild_x86:
+	@rm -f $(OBJ) objects/version.o
+
+force_rebuild_arm64:
+	@rm -f $(OBJ) objects/version.o
+
+.PHONY: force_rebuild_x86 force_rebuild_arm64
+
+libvim_x86.a: CCC_NF = $(CCC_X86_64_NF)
+libvim_x86.a: CCC = $(CCC_NF) $(ALL_CFLAGS)
+libvim_x86.a: force_rebuild_x86
+libvim_x86.a: $(OBJ) libvim.c
+	@echo "Building libvim for x86_64..."
+	$(CCC) version.c -o objects/version.o
+	$(AR) rcs libvim_x86.a $(OBJ)
+
+libvim_arm64.a: CCC_NF = $(CCC_ARM64_NF)
+libvim_arm64.a: CCC = $(CCC_NF) $(ALL_CFLAGS)
+libvim_arm64.a: force_rebuild_arm64
+libvim_arm64.a: $(OBJ) libvim.c
+	@echo "Building libvim for arm64..."
+	$(CCC) version.c -o objects/version.o
+	$(AR) rcs libvim_arm64.a $(OBJ)
+
+ifeq ($(UNAME_S),Darwin)
+ifeq ($(HAS_LIPO),)
 libvim.a: $(OBJ) libvim.c
 	$(CCC) version.c -o objects/version.o
 	$(AR) rcs libvim.a $(OBJ)
+else
+libvim.a: libvim_x86.a libvim_arm64.a
+	@echo "Creating universal libvim.a..."
+	lipo -create -output libvim.a libvim_x86.a libvim_arm64.a
+endif
+else
+libvim.a: $(OBJ) libvim.c
+	$(CCC) version.c -o objects/version.o
+	$(AR) rcs libvim.a $(OBJ)
+endif
 
 xxd/xxd$(EXEEXT): xxd/xxd.c
 	cd xxd; CC="$(CC)" CFLAGS="$(CPPFLAGS) $(CFLAGS)" LDFLAGS="$(LDFLAGS)" \
@@ -1974,7 +2021,7 @@ apitest/%.test.exe: apitest/%.c libvim.a
 	$(CC) -I. $(ALL_CFLAGS) -g -fsanitize=address -fsanitize=undefined -fno-omit-frame-pointer $< -o $@ libvim.a $(ALL_LIBS)
 	echo "Copying $@ to $(DEST_BIN)"
 	$(INSTALL_PROG) $@ $(DEST_BIN)
-	
+
 apitest/%.test-valgrind.exe: apitest/%.c libvim.a
 	$(CC) -I. $(ALL_CFLAGS) -g -fno-omit-frame-pointer $< -o $@ libvim.a $(ALL_LIBS)
 	echo "Copying $@ to $(DEST_BIN)"
@@ -2520,7 +2567,7 @@ uninstall_runtime:
 clean celan: testclean
 	-rm -f *.o core $(VIMTARGET).core $(VIMTARGET) vim xxd/*.o
 	-rm -rf objects
-	-rm -f $(TOOLS) auto/osdef.h auto/pathdef.c 
+	-rm -f $(TOOLS) auto/osdef.h auto/pathdef.c
 	-rm -f conftest* *~ auto/link.sed
 	-rm -f testdir/opt_test.vim
 	-rm -f $(UNITTEST_TARGETS)
