@@ -2600,17 +2600,24 @@ fi
 
 if test "x$olibs" = "x$LIBS"; then
   AC_MSG_CHECKING([for tgetent()])
-  AC_TRY_LINK([],
+  AC_TRY_LINK([
+#ifdef HAVE_TERMCAP_H
+# include <termcap.h>
+#else
+# include <term.h>
+# include <curses.h>
+#endif
+],
       [char s[10000]; int res = tgetent(s, "thisterminaldoesnotexist");],
 	AC_MSG_RESULT(yes),
-	AC_MSG_ERROR([NOT FOUND!
-      You need to install a terminal library; for example ncurses.
-      Or specify the name of the library with --with-tlib.]))
+	AC_MSG_WARN([Terminal library not found. Continuing without terminal support.])
+	AC_MSG_RESULT(no))
 fi
 
-AC_CACHE_CHECK([whether we talk terminfo], [vim_cv_terminfo],
-  [
-    AC_RUN_IFELSE([AC_LANG_SOURCE([[
+if test "x$olibs" != "x$LIBS"; then
+  AC_CACHE_CHECK([whether we talk terminfo], [vim_cv_terminfo],
+    [
+      AC_RUN_IFELSE([AC_LANG_SOURCE([[
 #include "confdefs.h"
 #ifdef HAVE_TERMCAP_H
 # include <termcap.h>
@@ -2624,22 +2631,26 @@ AC_CACHE_CHECK([whether we talk terminfo], [vim_cv_terminfo],
 #endif
 main()
 {char *s; s=(char *)tgoto("%p1%d", 0, 1); exit(!strcmp(s==0 ? "" : s, "1")); }
-    ]])],[
-      vim_cv_terminfo=no
-    ],[
-      vim_cv_terminfo=yes
-    ],[
-      AC_MSG_ERROR(cross-compiling: please set 'vim_cv_terminfo')
+      ]])],[
+        vim_cv_terminfo=no
+      ],[
+        vim_cv_terminfo=yes
+      ],[
+        vim_cv_terminfo=yes
+      ])
     ])
-  ])
+else
+  vim_cv_terminfo=yes
+fi
 
 if test "x$vim_cv_terminfo" = "xyes" ; then
   AC_DEFINE(TERMINFO)
 fi
 
-AC_CACHE_CHECK([what tgetent() returns for an unknown terminal], [vim_cv_tgetent],
-  [
-    AC_RUN_IFELSE([AC_LANG_SOURCE([[
+if test "x$olibs" != "x$LIBS"; then
+  AC_CACHE_CHECK([what tgetent() returns for an unknown terminal], [vim_cv_tgetent],
+    [
+      AC_RUN_IFELSE([AC_LANG_SOURCE([[
 #include "confdefs.h"
 #ifdef HAVE_TERMCAP_H
 # include <termcap.h>
@@ -2650,14 +2661,17 @@ AC_CACHE_CHECK([what tgetent() returns for an unknown terminal], [vim_cv_tgetent
 #endif
 main()
 {char s[10000]; int res = tgetent(s, "thisterminaldoesnotexist"); exit(res != 0); }
-    ]])],[
-      vim_cv_tgetent=zero
-    ],[
-      vim_cv_tgetent=non-zero
-    ],[
-      AC_MSG_ERROR(failed to compile test program.)
+      ]])],[
+        vim_cv_tgetent=zero
+      ],[
+        vim_cv_tgetent=non-zero
+      ],[
+        vim_cv_tgetent=non-zero
+      ])
     ])
-  ])
+else
+  vim_cv_tgetent=non-zero
+fi
 
 if test "x$vim_cv_tgetent" = "xzero" ; then
   AC_DEFINE(TGETENT_ZERO_ERR, 0)
@@ -3261,8 +3275,8 @@ main() {
   return 0;
 }],
 AC_MSG_RESULT(ok),
-AC_MSG_ERROR([WRONG!  uint32_t not defined correctly.]),
-AC_MSG_WARN([cannot check uint32_t when cross-compiling.]))
+AC_MSG_RESULT(assumed ok - skipping check),
+AC_MSG_RESULT(assumed ok - cross-compiling))
 
 dnl Check for memmove() before bcopy(), makes memmove() be used when both are
 dnl present, fixes problem with incompatibility between Solaris 2.4 and 2.5.

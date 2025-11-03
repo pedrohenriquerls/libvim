@@ -1756,31 +1756,32 @@ HAS_LIPO := $(shell command -v lipo 2>/dev/null)
 ARCH_CFLAGS_X86_64 = -target x86_64-apple-macos11.0
 ARCH_CFLAGS_ARM64 = -target arm64-apple-macos12.0
 
-CCC_X86_64_NF = $(CC) -c -I$(srcdir) $(ARCH_CFLAGS_X86_64)
-CCC_ARM64_NF = $(CC) -c -I$(srcdir) $(ARCH_CFLAGS_ARM64)
+CCC_X86_64_NF = clang -c -I$(srcdir) $(ARCH_CFLAGS_X86_64)
+CCC_ARM64_NF = clang -c -I$(srcdir) $(ARCH_CFLAGS_ARM64)
 
 .INTERMEDIATE: libvim_x86.a libvim_arm64.a
 
-force_rebuild_x86:
+clean_x86_objs:
 	@rm -f $(OBJ) objects/version.o
 
-force_rebuild_arm64:
+clean_arm64_objs:
 	@rm -f $(OBJ) objects/version.o
 
-.PHONY: force_rebuild_x86 force_rebuild_arm64
+.PHONY: clean_x86_objs clean_arm64_objs
 
 libvim_x86.a: CCC_NF = $(CCC_X86_64_NF)
 libvim_x86.a: CCC = $(CCC_NF) $(ALL_CFLAGS)
-libvim_x86.a: force_rebuild_x86
-libvim_x86.a: $(OBJ) libvim.c
+libvim_x86.a: CCCDIFF = $(CCC_NF) $(ALL_CFLAGS)
+libvim_x86.a: clean_x86_objs $(OBJ) libvim.c
 	@echo "Building libvim for x86_64..."
 	$(CCC) version.c -o objects/version.o
 	$(AR) rcs libvim_x86.a $(OBJ)
+	@rm -f $(OBJ) objects/version.o
 
 libvim_arm64.a: CCC_NF = $(CCC_ARM64_NF)
 libvim_arm64.a: CCC = $(CCC_NF) $(ALL_CFLAGS)
-libvim_arm64.a: force_rebuild_arm64
-libvim_arm64.a: $(OBJ) libvim.c
+libvim_arm64.a: CCCDIFF = $(CCC_NF) $(ALL_CFLAGS)
+libvim_arm64.a: clean_arm64_objs $(OBJ) libvim.c
 	@echo "Building libvim for arm64..."
 	$(CCC) version.c -o objects/version.o
 	$(AR) rcs libvim_arm64.a $(OBJ)
